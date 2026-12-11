@@ -17,10 +17,11 @@ window.MathJax={
 <style>
 :root{--bg:#0e0b1a;--panel:#191430;--line:#3a2f66;--text:#ece8ff;--mute:#9d94c9;--good:#2cffb4;--bad:#ff3b6b;--btn:#241d44}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
-main{max-width:760px;margin:0 auto;padding:18px 16px 28px}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
+body{overflow:hidden}
+main.app{max-width:760px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:12px 16px 0}
 .hero{display:flex;gap:16px;align-items:center;background:linear-gradient(180deg,#1b1535,#141026);border:1px solid var(--line);border-radius:16px;padding:16px}
-.hero{position:sticky;top:0;z-index:30;transition:padding .18s ease,gap .18s ease}
+.hero{flex:none;position:relative;z-index:2;transition:padding .18s ease,gap .18s ease}
 .hero.compact{padding:8px 12px;gap:10px}
 .hero.compact .monwrap{width:56px;height:49px}
 .hero.compact .monwrap canvas{width:56px;height:49px}
@@ -34,7 +35,7 @@ main{max-width:760px;margin:0 auto;padding:18px 16px 28px}
 .hero .tag{font-size:13px;color:var(--mute);line-height:1.7}
 .hero .state{font-size:12px;margin-top:8px;color:var(--good)}
 .hero .state.bad{color:var(--bad)}
-.chat{display:flex;flex-direction:column;gap:10px;margin-top:16px;min-height:34vh}
+.chat{display:flex;flex-direction:column;gap:10px;margin-top:12px;flex:1;min-height:0;overflow-y:auto;padding-right:2px}
 .msg{display:flex}
 .msg.user{justify-content:flex-end}
 .bubble{max-width:88%;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
@@ -55,9 +56,14 @@ button:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--good);outline-offset:2px}
 .game{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
 .game .ghead{font-size:13px;color:var(--mute);margin-bottom:8px}
-#gc{display:block;width:100%;max-width:420px;border-radius:10px;background:#0b0916;touch-action:none;border:1px solid var(--line)}
+#gc{display:block;width:100%;max-width:240px;border-radius:10px;background:#0b0916;touch-action:none;border:1px solid var(--line)}
 .game .grow{display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap}
 #gmsg{font-size:12px;color:var(--mute);line-height:1.6}
+.dock{flex:none;padding:8px 0 10px;background:var(--bg)}
+.dock.compact #gc{max-width:170px}
+.dock.compact .ghead{display:none}
+.dock .game{margin-top:8px}
+.dock #gmsg{font-size:11px}
 details.cfg{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 details.cfg summary{cursor:pointer;font-size:13px;color:var(--mute)}
 details.cfg .row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
@@ -71,7 +77,7 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
 </style>
 </head>
 <body>
-<main>
+<main class="app">
   <section class="hero" id="hero">
     <div class="monwrap"><canvas id="mon" width="16" height="14" aria-label="像素怪物"></canvas></div>
     <div>
@@ -83,6 +89,7 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
 
   <div class="chat" id="chat"></div>
 
+  <div class="dock" id="dock">
   <div id="inputbar">
     <textarea id="q" placeholder="贴一道高数错题，或问：极限的等价无穷小有哪些？"></textarea>
     <button class="primary" id="send">发送</button>
@@ -107,8 +114,7 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
     <div class="hint">Key 来自 Dify「访问 API」；只存在本机浏览器。公开页面的 Key 可见，比赛结束请删除。</div>
     <div id="status"></div>
   </details>
-
-  <div class="note">演示版：回答由 Dify 应用生成，页面只负责渲染与交互。公开链接含临时 Key，请勿转发到大群。</div>
+  </div>
 </main>
 
 <script src="config.js"></script>
@@ -222,18 +228,19 @@ function saveCfg(){
   setStatus(cfg.key?"已保存，可以发消息了":"已保存，但 Key 还是空的","ok");
 }
 function maybeCompact(){
-  const h=$("hero");if(!h)return;
-  const many=$("chat").children.length>6;
-  h.classList.toggle("compact",many||window.scrollY>24);
+  const h=$("hero"),d=$("dock"),c=$("chat");if(!h||!c)return;
+  const many=c.children.length>6,scrolled=c.scrollTop>24;
+  h.classList.toggle("compact",many||scrolled);
+  if(d)d.classList.toggle("compact",many||scrolled);
 }
-window.addEventListener("scroll",maybeCompact,{passive:true});
+document.addEventListener("DOMContentLoaded",()=>{const c=$("chat");if(c)c.addEventListener("scroll",maybeCompact,{passive:true})});
 
 function addMsg(role,html){
   const wrap=document.createElement("div");wrap.className="msg "+role;
   const b=document.createElement("div");b.className="bubble";
   if(role==="user"){b.textContent=html}else{b.innerHTML=html}
   wrap.appendChild(b);$("chat").appendChild(wrap);
-  window.scrollTo(0,document.body.scrollHeight);
+  const c=$("chat");c.scrollTop=c.scrollHeight;
   maybeCompact();
   return b;
 }
