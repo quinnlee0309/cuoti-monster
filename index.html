@@ -56,14 +56,17 @@ button:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--good);outline-offset:2px}
 .game{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
 .game .ghead{font-size:13px;color:var(--mute);margin-bottom:8px}
-#gc{display:block;width:100%;max-width:240px;border-radius:10px;background:#0b0916;touch-action:none;border:1px solid var(--line)}
+#gc{display:block;width:100%;max-width:100%;border-radius:10px;background:#0b0916;touch-action:none;border:1px solid var(--line)}
 .game .grow{display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap}
 #gmsg{font-size:12px;color:var(--mute);line-height:1.6}
-.dock{flex:none;padding:8px 0 10px;background:var(--bg)}
-.dock.compact #gc{max-width:170px}
-.dock.compact .ghead{display:none}
-.dock .game{margin-top:8px}
-.dock #gmsg{font-size:11px}
+.dock{flex:none;padding:6px 0 10px;background:var(--bg)}
+.game{position:fixed;left:12px;bottom:150px;width:190px;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.45);transition:width .18s ease}
+.game.compact{width:132px}
+.game .grow{gap:6px;margin-top:6px}
+.game .grow button{font-size:11px;padding:6px 8px}
+.game #gmsg{font-size:11px;line-height:1.5}
+.game.compact #gmsg{display:none}
+@media (min-width:800px){.game{left:calc(50% - 380px + 16px)}}
 details.cfg{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 details.cfg summary{cursor:pointer;font-size:13px;color:var(--mute)}
 details.cfg .row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
@@ -90,23 +93,6 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
   <div class="chat" id="chat"></div>
 
   <div class="dock" id="dock">
-  <div id="inputbar">
-    <textarea id="q" placeholder="贴一道高数错题，或问：极限的等价无穷小有哪些？"></textarea>
-    <button class="primary" id="send">发送</button>
-  </div>
-  <div class="chips">
-    <button data-q="极限的等价无穷小有哪些？">等价无穷小</button>
-    <button data-q="链式法则最容易漏什么？">链式法则</button>
-    <button data-q="定积分换元为什么要改上下限？">定积分换元</button>
-    <button data-q="给我出 3 道不定积分的题">出 3 道题</button>
-  </div>
-
-  <section class="game">
-    <div class="ghead">答完一题，发射小鸟拆塔；塔倒了，怪物就被净化。</div>
-    <canvas id="gc" width="320" height="180" tabindex="0" aria-label="拆塔小游戏：拖动小鸟瞄准，松手发射"></canvas>
-    <div class="grow"><button id="fire" disabled>发射小鸟</button><span id="gmsg">先问一题，答完才有小鸟</span></div>
-  </section>
-
   <details class="cfg">
     <summary>接口设置（已内置 Key，一般不用改）</summary>
     <div class="row"><input id="base" placeholder="API 地址" value="https://api.dify.ai/v1"></div>
@@ -114,7 +100,22 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
     <div class="hint">Key 来自 Dify「访问 API」；只存在本机浏览器。公开页面的 Key 可见，比赛结束请删除。</div>
     <div id="status"></div>
   </details>
+  <div class="chips">
+    <button data-q="极限的等价无穷小有哪些？">等价无穷小</button>
+    <button data-q="链式法则最容易漏什么？">链式法则</button>
+    <button data-q="定积分换元为什么要改上下限？">定积分换元</button>
+    <button data-q="给我出 3 道不定积分的题">出 3 道题</button>
   </div>
+  <div id="inputbar">
+    <textarea id="q" placeholder="贴一道高数错题，或问：极限的等价无穷小有哪些？"></textarea>
+    <button class="primary" id="send">发送</button>
+  </div>
+  </div>
+
+  <section class="game" id="game">
+    <canvas id="gc" width="320" height="180" tabindex="0" aria-label="拆塔小游戏：拖动小鸟瞄准，松手发射"></canvas>
+    <div class="grow"><button id="fire" disabled>发射</button><span id="gmsg">小鸟已就位</span></div>
+  </section>
 </main>
 
 <script src="config.js"></script>
@@ -202,7 +203,8 @@ function grender(){
   blocks.forEach(b=>{const s=Math.sin(T*10+b.ph)*(.04+b.wob),w=(BS-2)*(1+s),h=(BS-2)*(1-s),x=b.x+b.ox+(BS-2-w)/2,y=b.y+(BS-2-h);gg.fillStyle=b.alive?"#7b6cff":"#ff3b6b";gg.beginPath();gg.roundRect(x,y,w,h,7);gg.fill();gg.fillStyle="rgba(255,255,255,.35)";gg.beginPath();gg.roundRect(x+3,y+3,w*.45,h*.22,3);gg.fill()});
   const bx=drag?cur.x:(bird?bird.x:SX),by=drag?cur.y:(bird?bird.y:SY);
   if(drag){gg.strokeStyle="#c9a26b";gg.beginPath();gg.moveTo(SX-6,SY);gg.lineTo(bx,by);gg.lineTo(SX+6,SY);gg.stroke()}
-  if(ammo||bird||drag){gg.fillStyle="#ffcc33";gg.beginPath();gg.arc(bx,by,7,0,6.3);gg.fill()}
+  if(bird){gg.fillStyle="#ffcc33";gg.beginPath();gg.arc(bx,by,7,0,6.3);gg.fill()}
+  else{gg.globalAlpha=ammo?1:.55;gg.fillStyle=ammo?"#ffcc33":"#8a7fb8";gg.beginPath();gg.arc(bx,by,7,0,6.3);gg.fill();gg.globalAlpha=1}
   rings.forEach(r=>{gg.strokeStyle="rgba(255,204,51,"+r.a+")";gg.lineWidth=3;gg.beginPath();gg.arc(r.x,r.y,r.r,0,6.3);gg.stroke()});gg.restore();
 }
 function gloop(){gstep();grender();requestAnimationFrame(gloop)}
@@ -214,7 +216,7 @@ gc.addEventListener("pointerup",()=>{if(!drag)return;drag=false;ammo=0;bird={x:c
 gc.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();gfire(6.5,-6.5)}});
 $("fire").onclick=()=>gfire(6.5,-6.5);
 function resetGame(){
-  buildTower();ammo=1;$("gmsg").textContent="答完了？发射小鸟，把塔拆了怪物就被净化。";
+  buildTower();ammo=1;$("gmsg").textContent="答完了？拖小鸟或点发射，把塔拆了怪物就被净化。";
   setMon("bad","怪物还在，拆塔净化它");
 }
 buildTower();gloop();
@@ -228,10 +230,10 @@ function saveCfg(){
   setStatus(cfg.key?"已保存，可以发消息了":"已保存，但 Key 还是空的","ok");
 }
 function maybeCompact(){
-  const h=$("hero"),d=$("dock"),c=$("chat");if(!h||!c)return;
+  const h=$("hero"),g=$("game"),c=$("chat");if(!h||!c)return;
   const many=c.children.length>6,scrolled=c.scrollTop>24;
   h.classList.toggle("compact",many||scrolled);
-  if(d)d.classList.toggle("compact",many||scrolled);
+  if(g)g.classList.toggle("compact",many||scrolled);
 }
 document.addEventListener("DOMContentLoaded",()=>{const c=$("chat");if(c)c.addEventListener("scroll",maybeCompact,{passive:true})});
 
