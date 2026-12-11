@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>错题怪物 · Dify 公式渲染版</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+window.MathJax={
+  tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},
+  svg:{fontCache:'global'},
+  startup:{typeset:false}
+};
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<style>
+:root{--bg:#0e0b1a;--panel:#191430;--line:#3a2f66;--text:#ece8ff;--mute:#9d94c9;--good:#2cffb4;--bad:#ff3b6b;--btn:#241d44}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px 16px 24px}
+h1{font-size:18px;margin:4px 0 2px}
+.sub{font-size:12px;color:var(--mute);line-height:1.6}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+input,textarea{font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:10px;padding:10px}
+input{flex:1;min-width:0}
+button{font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer}
+button.primary{border-color:var(--good);background:#10302a}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--good);outline-offset:2px}
+#cfg{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
+#cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6px}
+#chat{display:flex;flex-direction:column;gap:10px;margin-top:14px;min-height:40vh}
+.msg{display:flex}
+.msg.user{justify-content:flex-end}
+.bubble{max-width:88%;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.msg.bot .bubble{background:var(--panel);border:1px solid var(--line)}
+.msg.user .bubble{background:#2b2352;border:1px solid #4a3c8a}
+.bubble p{margin:.35em 0}
+.bubble ul,.bubble ol{margin:.35em 0;padding-left:1.4em}
+.bubble code{background:#0b0916;padding:1px 4px;border-radius:4px;font-size:.92em}
+.bubble a{color:var(--good)}
+.typing{color:var(--mute);font-size:13px}
+#inputbar{display:flex;gap:8px;margin-top:14px;align-items:flex-end}
+#q{flex:1;min-height:56px;max-height:140px;resize:vertical}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chips button{font-size:12px;padding:6px 10px;border-radius:99px}
+.note{font-size:11px;color:var(--mute);line-height:1.7;margin-top:14px}
+#status{font-size:12px;color:var(--mute);margin-top:6px}
+#status.ok{color:var(--good)}
+#status.err{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <h1>错题怪物 · Dify 公式渲染版</h1>
+  <div class="sub">直连 Dify 应用 API，回答里的 LaTeX 用 MathJax 渲染成书上一样的公式。</div>
+
+  <div id="cfg">
+    <div class="row">
+      <input id="base" placeholder="API 地址，默认 https://api.dify.ai/v1" value="https://api.dify.ai/v1">
+    </div>
+    <div class="row">
+      <input id="key" type="password" placeholder="API Key（app- 开头）" autocomplete="off">
+      <button id="save">保存</button>
+      <button id="newchat">新对话</button>
+    </div>
+    <div class="hint">在 Dify 应用左侧「访问 API」里创建 API Key。Key 只存在本机浏览器；不要发到公开仓库或群里。</div>
+    <div id="status"></div>
+  </div>
+
+  <div id="chat"></div>
+
+  <div id="inputbar">
+    <textarea id="q" placeholder="贴一道高数错题，或问：极限的等价无穷小有哪些？"></textarea>
+    <button class="primary" id="send">发送</button>
+  </div>
+  <div class="chips">
+    <button data-q="极限的等价无穷小有哪些？">等价无穷小</button>
+    <button data-q="链式法则最容易漏什么？">链式法则</button>
+    <button data-q="定积分换元为什么要改上下限？">定积分换元</button>
+    <button data-q="给我出 3 道不定积分的题">出 3 道题</button>
+  </div>
+
+  <div class="note">演示版：回答由 Dify 应用生成，页面只负责渲染。API Key 在浏览器里可见，正式上线请改成服务端代理；示例问题只用于测试。</div>
+</main>
+
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let cfg={base:"https://api.dify.ai/v1",key:"",user:"web-demo-"+Math.random().toString(36).slice(2,8)};
+let conv="",busy=false;
+
+try{const saved=JSON.parse(localStorage.getItem("difycfg")||"{}");cfg={...cfg,...saved}}catch(e){}
+if(window.DIFY_BASE)cfg.base=window.DIFY_BASE;
+if(window.DIFY_KEY&&!/在这里/.test(window.DIFY_KEY))cfg.key=window.DIFY_KEY;
+$("base").value=cfg.base;
+if(cfg.key)$("key").value=cfg.key;
+
+function setStatus(t,cls){const s=$("status");s.textContent=t;s.className=cls||""}
+
+function saveCfg(){
+  cfg.base=($("base").value.trim()||"https://api.dify.ai/v1").replace(/\/+$/,"");
+  cfg.key=$("key").value.trim();
+  try{localStorage.setItem("difycfg",JSON.stringify({base:cfg.base,key:cfg.key,user:cfg.user}))}catch(e){}
+  setStatus(cfg.key?"已保存，可以发消息了":"已保存，但 Key 还是空的","ok");
+}
+
+function addMsg(role,html){
+  const wrap=document.createElement("div");wrap.className="msg "+role;
+  const b=document.createElement("div");b.className="bubble";
+  if(role==="user"){b.textContent=html}
+  else{b.innerHTML=html}
+  wrap.appendChild(b);$("chat").appendChild(wrap);
+  window.scrollTo(0,document.body.scrollHeight);
+  return b;
+}
+
+function render(md){
+  const raw=(window.marked&&marked.parse)?marked.parse(md,{breaks:true}):String(md).replace(/</g,"&lt;").replace(/\n/g,"<br>");
+  return (window.DOMPurify)?DOMPurify.sanitize(raw):raw;
+}
+
+async function send(){
+  const q=$("q").value.trim();
+  if(!q||busy)return;
+  if(!cfg.key){setStatus("先填 API Key，再点保存","err");return}
+  $("q").value="";busy=true;$("send").disabled=true;
+  addMsg("user",q);
+  const wait=addMsg("bot",'<span class="typing">思考中…</span>');
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),90000);
+  try{
+    const r=await fetch(cfg.base+"/chat-messages",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+      body:JSON.stringify({inputs:{},query:q,response_mode:"blocking",user:cfg.user,conversation_id:conv||undefined}),
+      signal:ctl.signal
+    });
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.message||("HTTP "+r.status));
+    conv=d.conversation_id||conv;
+    wait.innerHTML=render(d.answer||"（空回答）");
+    if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([wait]).catch(()=>{});
+    setStatus("正常","ok");
+  }catch(e){
+    wait.innerHTML='<span style="color:var(--bad)">出错了：'+String(e.message||e).replace(/</g,"&lt;")+'</span>';
+    setStatus("请求失败，检查 Key、网络、应用是否已发布","err");
+  }finally{
+    clearTimeout(to);busy=false;$("send").disabled=false;
+  }
+}
+
+$("save").onclick=saveCfg;
+$("newchat").onclick=()=>{conv="";$("chat").innerHTML="";setStatus("已开新对话","ok")};
+$("send").onclick=send;
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
+document.querySelectorAll(".chips button").forEach(b=>b.onclick=()=>{$("q").value=b.dataset.q;$("q").focus()});
+if(cfg.key)setStatus("已载入保存的 Key，可以直接发消息","ok");
+</script>
+</body>
+</html>
