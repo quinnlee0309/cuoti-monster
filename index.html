@@ -60,13 +60,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 .game .grow{display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap}
 #gmsg{font-size:12px;color:var(--mute);line-height:1.6}
 .dock{flex:none;padding:6px 0 10px;background:var(--bg)}
-.game{position:fixed;left:12px;bottom:150px;width:190px;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.45);transition:width .18s ease}
+.game{align-self:flex-start;width:190px;max-width:62%;margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;transition:width .18s ease}
 .game.compact{width:132px}
 .game .grow{gap:6px;margin-top:6px}
 .game .grow button{font-size:11px;padding:6px 8px}
 .game #gmsg{font-size:11px;line-height:1.5}
 .game.compact #gmsg{display:none}
-@media (min-width:800px){.game{left:calc(50% - 380px + 16px)}}
 details.cfg{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 details.cfg summary{cursor:pointer;font-size:13px;color:var(--mute)}
 details.cfg .row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
@@ -110,12 +109,11 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
     <textarea id="q" placeholder="贴一道高数错题，或问：极限的等价无穷小有哪些？"></textarea>
     <button class="primary" id="send">发送</button>
   </div>
-  </div>
-
   <section class="game" id="game">
     <canvas id="gc" width="320" height="180" tabindex="0" aria-label="拆塔小游戏：拖动小鸟瞄准，松手发射"></canvas>
     <div class="grow"><button id="fire" disabled>发射</button><span id="gmsg">小鸟已就位</span></div>
   </section>
+  </div>
 </main>
 
 <script src="config.js"></script>
