@@ -46,6 +46,11 @@ button{font:inherit;color:var(--text);background:var(--btn);border:1px solid var
 button.primary{border-color:var(--good);background:#10302a}
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--good);outline-offset:2px}
+.game{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.game .ghead{font-size:13px;color:var(--mute);margin-bottom:8px}
+#gc{display:block;width:100%;max-width:420px;border-radius:10px;background:#0b0916;touch-action:none;border:1px solid var(--line)}
+.game .grow{display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap}
+#gmsg{font-size:12px;color:var(--mute);line-height:1.6}
 details.cfg{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 details.cfg summary{cursor:pointer;font-size:13px;color:var(--mute)}
 details.cfg .row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
@@ -81,6 +86,12 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
     <button data-q="定积分换元为什么要改上下限？">定积分换元</button>
     <button data-q="给我出 3 道不定积分的题">出 3 道题</button>
   </div>
+
+  <section class="game">
+    <div class="ghead">答完一题，发射小鸟拆塔；塔倒了，怪物就被净化。</div>
+    <canvas id="gc" width="320" height="180" tabindex="0" aria-label="拆塔小游戏：拖动小鸟瞄准，松手发射"></canvas>
+    <div class="grow"><button id="fire" disabled>发射小鸟</button><span id="gmsg">先问一题，答完才有小鸟</span></div>
+  </section>
 
   <details class="cfg">
     <summary>接口设置（已内置 Key，一般不用改）</summary>
@@ -140,6 +151,61 @@ setInterval(()=>{
   else{if(t-monLast>800){monFlip=!monFlip;monLast=t;}drawMon(monFlip);glitch(.12);}
 },120);
 
+/* ---------- 拆塔小游戏 ---------- */
+const gc=$("gc"),gg=gc.getContext("2d"),GW=320,GH=180,SX=55,SY=115,GY=160,BS=22;
+let blocks=[],bird=null,drag=false,cur={x:SX,y:SY},ammo=0,rings=[],shake=0;
+function buildTower(){
+  blocks=[];bird=null;drag=false;
+  for(let r=0;r<3;r++)for(let c=0;c<3-r;c++)blocks.push({x:205+r*11+c*BS,y:GY-(r+1)*BS,vx:0,vy:0,alive:true,wob:0,ph:Math.random()*6,ox:0,ovx:0,pend:-1,pp:0});
+}
+function shock(x,y,p){
+  rings.push({x,y,r:6,a:.9});shake=Math.max(shake,Math.min(6,p*.4));
+  blocks.forEach(o=>{if(!o.alive)return;const d=Math.hypot(o.x+11-x,o.y+11-y),q=p*(1-d/220);if(q>.8&&o.pend<0){o.pend=Math.round(d/5);o.pp=q}});
+}
+function hitBlock(b,p){
+  b.wob=Math.max(b.wob,Math.min(.6,p*.05));b.ovx+=p*.35;
+  if(b.alive&&p>9){b.alive=false;b.vx=p*.3;b.vy=-p*.25;shock(b.x,b.y,p*.7)}
+}
+function gstep(){
+  if(bird){
+    bird.vy+=.18;bird.x+=bird.vx;bird.y+=bird.vy;
+    const sp=Math.hypot(bird.vx,bird.vy);
+    blocks.forEach(b=>{if(b.alive&&bird&&bird.x+6>b.x&&bird.x-6<b.x+BS&&bird.y+6>b.y&&bird.y-6<b.y+BS&&sp>1.2){if(bird.cd>0)bird.cd--;else{shock(bird.x,bird.y,sp*2.2);bird.cd=20}bird.vx*=-.35;bird.vy*=.5}});
+    if(bird.y>GY-6||bird.x>GW+20){if(bird.y>GY-6)shock(bird.x,GY,Math.min(Math.hypot(bird.vx,bird.vy)*2.4,16));bird=null;if(blocks.some(b=>b.alive))$("gmsg").textContent="没打完，再问一题继续";}
+  }
+  blocks.forEach(b=>{b.wob*=.95;
+    if(b.pend>=0){b.pend--;if(b.pend<0)hitBlock(b,b.pp)}
+    b.ovx+=-b.ox*.12;b.ovx*=.86;b.ox+=b.ovx;
+    if(!b.alive){b.vy+=.3;b.x+=b.vx;b.y+=b.vy}});
+  rings.forEach(r=>{r.r+=5;r.a*=.94});rings=rings.filter(r=>r.a>.05);shake*=.88;
+  if(blocks.length&&blocks.every(b=>!b.alive)&&!bird&&!drag){$("gmsg").textContent="知识点攻克！";setMon("good","知识点攻克，怪物被净化了");blocks=blocks.filter(b=>b.y<GH);ammo=0;}
+}
+function grender(){
+  const fb=$("fire");if(fb)fb.disabled=!(ammo&&!bird);
+  gg.clearRect(0,0,GW,GH);gg.save();gg.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  gg.fillStyle="#3a2f66";gg.fillRect(0,GY,GW,GH-GY);
+  gg.strokeStyle="#c9a26b";gg.lineWidth=4;gg.beginPath();gg.moveTo(SX,GY);gg.lineTo(SX,SY+10);gg.stroke();
+  const T=performance.now()/1000;
+  blocks.forEach(b=>{const s=Math.sin(T*10+b.ph)*(.04+b.wob),w=(BS-2)*(1+s),h=(BS-2)*(1-s),x=b.x+b.ox+(BS-2-w)/2,y=b.y+(BS-2-h);gg.fillStyle=b.alive?"#7b6cff":"#ff3b6b";gg.beginPath();gg.roundRect(x,y,w,h,7);gg.fill();gg.fillStyle="rgba(255,255,255,.35)";gg.beginPath();gg.roundRect(x+3,y+3,w*.45,h*.22,3);gg.fill()});
+  const bx=drag?cur.x:(bird?bird.x:SX),by=drag?cur.y:(bird?bird.y:SY);
+  if(drag){gg.strokeStyle="#c9a26b";gg.beginPath();gg.moveTo(SX-6,SY);gg.lineTo(bx,by);gg.lineTo(SX+6,SY);gg.stroke()}
+  if(ammo||bird||drag){gg.fillStyle="#ffcc33";gg.beginPath();gg.arc(bx,by,7,0,6.3);gg.fill()}
+  rings.forEach(r=>{gg.strokeStyle="rgba(255,204,51,"+r.a+")";gg.lineWidth=3;gg.beginPath();gg.arc(r.x,r.y,r.r,0,6.3);gg.stroke()});gg.restore();
+}
+function gloop(){gstep();grender();requestAnimationFrame(gloop)}
+function gfire(vx,vy){if(!ammo||bird||drag)return;ammo=0;bird={x:SX,y:SY,vx:vx,vy:vy};}
+function gpos(e){const b=gc.getBoundingClientRect();return{x:(e.clientX-b.left)*GW/b.width,y:(e.clientY-b.top)*GH/b.height}}
+gc.addEventListener("pointerdown",e=>{const p=gpos(e);if(ammo&&!bird&&Math.hypot(p.x-SX,p.y-SY)<40){drag=true;gc.setPointerCapture(e.pointerId)}});
+gc.addEventListener("pointermove",e=>{if(!drag)return;const p=gpos(e),dx=p.x-SX,dy=p.y-SY,d=Math.hypot(dx,dy),m=Math.min(d,45);cur={x:SX+dx/(d||1)*m,y:SY+dy/(d||1)*m}});
+gc.addEventListener("pointerup",()=>{if(!drag)return;drag=false;ammo=0;bird={x:cur.x,y:cur.y,vx:(SX-cur.x)*.2,vy:(SY-cur.y)*.2};cur={x:SX,y:SY}});
+gc.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();gfire(6.5,-6.5)}});
+$("fire").onclick=()=>gfire(6.5,-6.5);
+function resetGame(){
+  buildTower();ammo=1;$("gmsg").textContent="答完了？发射小鸟，把塔拆了怪物就被净化。";
+  setMon("bad","怪物还在，拆塔净化它");
+}
+buildTower();gloop();
+
 /* ---------- 对话 ---------- */
 function setStatus(t,cls){const s=$("status");s.textContent=t;s.className=cls||""}
 function saveCfg(){
@@ -181,8 +247,8 @@ async function send(){
     conv=d.conversation_id||conv;
     wait.innerHTML=render(d.answer||"（空回答）");
     if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([wait]).catch(()=>{});
-    setMon("good");setStatus("正常","ok");
-    setTimeout(()=>{if(monMode==="good")setMon("idle")},3000);
+    setStatus("正常","ok");
+    resetGame();
   }catch(e){
     wait.innerHTML='<span style="color:var(--bad)">出错了：'+String(e.message||e).replace(/</g,"&lt;")+'</span>';
     setMon("bad");setStatus("请求失败，检查 Key、网络、应用是否已发布","err");
