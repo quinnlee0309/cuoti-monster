@@ -46,6 +46,7 @@ main.app{max-width:760px;margin:0 auto;height:100vh;height:100dvh;display:flex;f
 .bubble code{background:#0b0916;padding:1px 4px;border-radius:4px;font-size:.92em}
 .bubble a{color:var(--good)}
 .typing{color:var(--mute);font-size:13px}
+.retry{margin-top:8px;font-size:12px;padding:6px 10px;border-color:var(--bad)}
 #inputbar{display:flex;gap:8px;margin-top:14px;align-items:flex-end}
 #q{flex:1;min-height:56px;max-height:140px;resize:vertical;font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:10px;padding:10px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -120,7 +121,7 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
 <script>
 const $=id=>document.getElementById(id);
 let cfg={base:"https://api.dify.ai/v1",key:"",user:"web-demo-"+Math.random().toString(36).slice(2,8)};
-let conv="",busy=false;
+let conv="",busy=false,lastQuery="",waitTimer=null;
 try{const saved=JSON.parse(localStorage.getItem("difycfg")||"{}");cfg={...cfg,...saved}}catch(e){}
 if(window.DIFY_BASE)cfg.base=window.DIFY_BASE;
 if(window.DIFY_KEY&&!/在这里/.test(window.DIFY_KEY))cfg.key=window.DIFY_KEY;
@@ -250,13 +251,21 @@ function render(md){
 }
 async function send(){
   const q=$("q").value.trim();
-  if(!q||busy)return;
+  if(!q)return;
+  if(busy){setStatus("上一条还在生成，请稍等","err");return}
   if(!cfg.key){setStatus("先填 API Key，再点保存","err");return}
+  lastQuery=q;
   $("q").value="";busy=true;$("send").disabled=true;
   addMsg("user",q);
   const wait=addMsg("bot",'<span class="typing">怪物在思考…</span>');
   setMon("think");
-  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),90000);
+  const t0=Date.now();
+  clearInterval(waitTimer);
+  waitTimer=setInterval(()=>{
+    const s=Math.round((Date.now()-t0)/1000);
+    wait.innerHTML='<span class="typing">'+(s<15?"怪物在思考… ":"模型有点慢，还在算… ")+s+'s</span>';
+  },1000);
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),120000);
   try{
     const r=await fetch(cfg.base+"/chat-messages",{
       method:"POST",
@@ -273,9 +282,12 @@ async function send(){
     resetGame();
   }catch(e){
     wait.innerHTML='<span style="color:var(--bad)">出错了：'+String(e.message||e).replace(/</g,"&lt;")+'</span>';
+    const btn=document.createElement("button");btn.className="retry";btn.textContent="重试";
+    btn.onclick=()=>{$("q").value=lastQuery;send()};
+    wait.appendChild(btn);
     setMon("bad");setStatus("请求失败，检查 Key、网络、应用是否已发布","err");
   }finally{
-    clearTimeout(to);busy=false;$("send").disabled=false;
+    clearTimeout(to);clearInterval(waitTimer);busy=false;$("send").disabled=false;
   }
 }
 $("save").onclick=saveCfg;
