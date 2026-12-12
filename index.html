@@ -84,9 +84,9 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
   .hero .tag{display:none}
   .hero .state{display:none}
   .hero.compact{padding:8px 10px}
-  .hero.compact .monwrap{width:40px;height:35px}
-  .hero.compact .monwrap canvas{width:40px;height:35px}
-  .hero.compact h1{font-size:15px}
+  .hero.compact .monwrap{width:32px;height:28px}
+  .hero.compact .monwrap canvas{width:32px;height:28px}
+  .hero.compact h1{font-size:13px}
   .chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
   .chips button{white-space:nowrap;flex:none}
   .dock{padding:4px 0 6px}
@@ -271,11 +271,13 @@ function saveCfg(){
 }
 function maybeCompact(){
   const h=$("hero"),g=$("game"),c=$("chat");if(!h||!c)return;
-  const many=c.children.length>6,scrolled=c.scrollTop>24;
+  const mob=window.matchMedia&&window.matchMedia("(max-width:600px)").matches;
+  const many=c.children.length>(mob?2:6),scrolled=c.scrollTop>12;
   h.classList.toggle("compact",many||scrolled);
   if(g)g.classList.toggle("compact",many||scrolled);
 }
 document.addEventListener("DOMContentLoaded",()=>{const c=$("chat");if(c)c.addEventListener("scroll",maybeCompact,{passive:true})});
+window.addEventListener("scroll",maybeCompact,{passive:true});
 
 function addMsg(role,html){
   const wrap=document.createElement("div");wrap.className="msg "+role;
