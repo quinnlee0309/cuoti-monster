@@ -49,6 +49,10 @@ main.app{max-width:760px;margin:0 auto;height:100vh;height:100dvh;display:flex;f
 .retry{margin-top:8px;font-size:12px;padding:6px 10px;border-color:var(--bad)}
 #inputbar{display:flex;gap:8px;margin-top:14px;align-items:flex-end}
 #q{flex:1;min-height:56px;max-height:140px;resize:vertical;font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:10px;padding:10px}
+.attach{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.attach button{font-size:12px;padding:6px 10px}
+#fdesc{flex:1;min-width:140px;font-size:12px;padding:6px 8px;font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:8px}
+#fname{font-size:11px;color:var(--mute)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .chips button{font-size:12px;padding:6px 10px;border-radius:99px}
 button{font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer}
@@ -130,6 +134,13 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
     <textarea id="q" placeholder="贴一道高数错题；答题请用 1B 2B 3B，例如：1B 2B 3B"></textarea>
     <button class="primary" id="send">发送</button>
   </div>
+  <div class="attach">
+    <button id="pick" type="button">上传图片/文件</button>
+    <input id="file" type="file" accept="image/*,.pdf,.docx,.txt" hidden>
+    <span id="fname" hidden></span>
+    <button id="fclear" type="button" hidden>移除</button>
+    <input id="fdesc" hidden placeholder="文件说明（可选）：如红笔圈的是错题">
+  </div>
   <section class="game" id="game">
     <canvas id="gc" width="320" height="180" tabindex="0" aria-label="拆塔小游戏：拖动小鸟瞄准，松手发射"></canvas>
     <div class="grow"><button id="fire" disabled>发射</button><span id="gmsg">小鸟已就位</span></div>
@@ -141,7 +152,7 @@ details.cfg .hint{font-size:11px;color:var(--mute);line-height:1.6;margin-top:6p
 <script>
 const $=id=>document.getElementById(id);
 let cfg={base:"https://api.dify.ai/v1",key:"",user:"web-demo-"+Math.random().toString(36).slice(2,8)};
-let conv="",busy=false,lastQuery="",waitTimer=null;
+let conv="",busy=false,lastQuery="",waitTimer=null,attached=null;
 try{const saved=JSON.parse(localStorage.getItem("difycfg")||"{}");cfg={...cfg,...saved}}catch(e){}
 if(window.DIFY_BASE)cfg.base=window.DIFY_BASE;
 if(window.DIFY_KEY&&!/在这里/.test(window.DIFY_KEY))cfg.key=window.DIFY_KEY;
@@ -188,6 +199,16 @@ setInterval(()=>{
 const gc=$("gc"),gg=gc.getContext("2d"),GW=320,GH=180,SX=55,SY=115,GY=160,BS=22;
 let blocks=[],bird=null,drag=false,cur={x:SX,y:SY},ammo=0,rings=[],shake=0;
 let streak=0,curBuff=1,flash=0,parts=[];
+function localJudge(answer,userText){
+  const m=String(answer).match(/参考答案[：:]\s*([^\n]{0,80})/);
+  if(!m)return null;
+  const refs={},us={};
+  (m[1].match(/(\d)\s*[.、]?\s*([A-D])/g)||[]).forEach(function(s){const x=s.match(/(\d)\s*[.、]?\s*([A-D])/);refs[x[1]]=x[2]});
+  (String(userText).match(/(\d)\s*[.、]?\s*([A-D])/g)||[]).forEach(function(s){const x=s.match(/(\d)\s*[.、]?\s*([A-D])/);us[x[1]]=x[2]});
+  const ks=Object.keys(refs);
+  if(!ks.length)return null;
+  return ks.every(function(k){return us[k]===refs[k]})?"判定：本轮全对。":"判定：本轮有错误。";
+}
 function judgeAnswer(t){
   const s=String(t).replace(/不正确/g,"错误");
   if(/正确答案/.test(s))return false;
@@ -292,11 +313,21 @@ function render(md){
   const raw=(window.marked&&marked.parse)?marked.parse(md,{breaks:true}):String(md).replace(/</g,"&lt;").replace(/\n/g,"<br>");
   return (window.DOMPurify)?DOMPurify.sanitize(raw):raw;
 }
+async function uploadFile(f){
+  const fd=new FormData();fd.append("file",f);fd.append("user",cfg.user);
+  const r=await fetch(cfg.base+"/files/upload",{method:"POST",headers:{"Authorization":"Bearer "+cfg.key},body:fd});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.message||("HTTP "+r.status));
+  return d.id;
+}
 async function send(){
-  const q=$("q").value.trim();
-  if(!q)return;
+  let q=$("q").value.trim();
+  const f=attached;
+  if(!q&&!f)return;
   if(busy){setStatus("上一条还在生成，请稍等","err");return}
   if(!cfg.key){setStatus("先填 API Key，再点保存","err");return}
+  if(!q)q="请看上传的错题文件，先判断章节和知识点，再给提示。";
+  const desc=$("fdesc").value.trim();
   lastQuery=q;
   $("q").value="";busy=true;$("send").disabled=true;
   addMsg("user",q);
@@ -310,10 +341,14 @@ async function send(){
   },1000);
   const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),120000);
   try{
+    let filesArr=null;
+    if(f){setStatus("上传文件中…","ok");const fid=await uploadFile(f);filesArr=[{type:(f.type||"").startsWith("image/")?"image":"document",transfer_method:"local_file",upload_file_id:fid}];}
+    const payload={inputs:{},query:(desc?("【文件说明】"+desc+"\n"):"")+q,response_mode:"blocking",user:cfg.user,conversation_id:conv||undefined};
+    if(filesArr)payload.files=filesArr;
     const r=await fetch(cfg.base+"/chat-messages",{
       method:"POST",
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
-      body:JSON.stringify({inputs:{},query:q,response_mode:"blocking",user:cfg.user,conversation_id:conv||undefined}),
+      body:JSON.stringify(payload),
       signal:ctl.signal
     });
     const d=await r.json().catch(()=>({}));
@@ -322,9 +357,15 @@ async function send(){
     wait.innerHTML=render(d.answer||"（空回答）");
     if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([wait]).catch(()=>{});
     setStatus("正常","ok");
-    const ok=judgeAnswer(d.answer||"");
-    if(ok)streak=Math.min(streak+1,3);else streak=Math.max(streak-1,0);
-    resetGame(Math.max(1,streak));
+    attached=null;$("fname").textContent="";$("fname").hidden=true;$("fclear").hidden=true;$("fdesc").hidden=true;$("fdesc").value="";
+    const raw=d.answer||"";
+    const lj=localJudge(raw,q);
+    const graded=lj||(/判定[：:]/.test(raw)?raw:null);
+    if(graded){
+      const ok=judgeAnswer(graded);
+      if(ok)streak=Math.min(streak+1,3);else streak=Math.max(streak-1,0);
+      resetGame(Math.max(1,streak));
+    }
   }catch(e){
     wait.innerHTML='<span style="color:var(--bad)">出错了：'+String(e.message||e).replace(/</g,"&lt;")+'</span>';
     const btn=document.createElement("button");btn.className="retry";btn.textContent="重试";
@@ -340,6 +381,9 @@ $("newchat").onclick=()=>{conv="";$("chat").innerHTML="";setMon("idle");setStatu
 $("send").onclick=send;
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
 document.querySelectorAll(".chips button").forEach(b=>b.onclick=()=>{$("q").value=b.dataset.q;$("q").focus()});
+$("pick").onclick=()=>$("file").click();
+$("file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;attached=f;const mb=(f.size/1048576).toFixed(1);$("fname").textContent=f.name+"（"+mb+"MB）";$("fname").hidden=false;$("fclear").hidden=false;$("fdesc").hidden=false;setStatus("已选文件，可加一句说明再发送","ok")};
+$("fclear").onclick=()=>{attached=null;$("fname").textContent="";$("fname").hidden=true;$("fclear").hidden=true;$("fdesc").hidden=true;$("fdesc").value="";setStatus("已移除文件","ok")};
 if(cfg.key)setStatus("已载入保存的 Key，可以直接发消息","ok");
 setMon("idle");maybeCompact();
 </script>
