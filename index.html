@@ -293,12 +293,13 @@ function saveCfg(){
 function maybeCompact(){
   const h=$("hero"),g=$("game"),c=$("chat");if(!h||!c)return;
   const mob=window.matchMedia&&window.matchMedia("(max-width:600px)").matches;
-  const many=c.children.length>(mob?2:6),scrolled=c.scrollTop>12;
+  const many=!mob&&c.children.length>6,scrolled=c.scrollTop>(mob?8:12);
   h.classList.toggle("compact",many||scrolled);
   if(g)g.classList.toggle("compact",many||scrolled);
 }
 document.addEventListener("DOMContentLoaded",()=>{const c=$("chat");if(c)c.addEventListener("scroll",maybeCompact,{passive:true})});
 window.addEventListener("scroll",maybeCompact,{passive:true});
+window.addEventListener("resize",maybeCompact);
 
 function addMsg(role,html){
   const wrap=document.createElement("div");wrap.className="msg "+role;
@@ -356,6 +357,7 @@ async function send(){
     conv=d.conversation_id||conv;
     wait.innerHTML=render(d.answer||"（空回答）");
     if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([wait]).catch(()=>{});
+    maybeCompact();
     setStatus("正常","ok");
     attached=null;$("fname").textContent="";$("fname").hidden=true;$("fclear").hidden=true;$("fdesc").hidden=true;$("fdesc").value="";
     const raw=d.answer||"";
